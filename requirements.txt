@@ -1,0 +1,11 @@
+# SenClicker — Python dependencies
+# Install with: pip install -r requirements.txt
+
+PyQt6>=6.5.0
+keyboard>=0.13.5
+
+# Windows only (install manually on Windows):
+# pywin32>=306
+
+# Linux only (install manually on Linux):
+# python-xlib>=0.33
