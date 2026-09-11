@@ -1,15 +1,19 @@
 """
-tab_basic.py — "Basic Clicker" tab.
+tab_basic.py — "Basic Clicker" tab.  (FIXED: Bugs 2 & 3)
 
-Controls:
-  - Click type:  Left / Right
-  - Click mode:  Single / Double
-  - Interval:    Hours + Minutes + Seconds + Milliseconds spinboxes
-  - Repeat:      Continuous OR N times
-  - Location:    Current cursor / Fixed XY / Background window
-  - Humanize:    checkbox
-  - Start / Stop buttons
-  - Status label + click counter
+Bug 2 fix — "Repeat N times" never stopped:
+  Radio buttons added to a QHBoxLayout that is not yet attached to a parent
+  widget do not always receive Qt's automatic auto-exclusivity grouping.
+  Both _rb_continuous and _rb_count could appear "checked" simultaneously,
+  causing _build_config() to always return repeat_mode="continuous".
+  Fix: use explicit QButtonGroup for EVERY radio-button group.
+  Additionally, old ClickerWorker instances are now fully disconnected and
+  cleaned up before a new one is created, preventing stale signal connections.
+
+Bug 3 fix — X/Y spinboxes not updated after coord pick:
+  pick_coordinate() was broken (event loop never returned) — fixed in
+  coord_picker.py.  This file's _pick_coords() is already correct; it just
+  needed the underlying helper to work.
 """
 from __future__ import annotations
 
@@ -17,9 +21,9 @@ from typing import Optional
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
+    QWidget, QVBoxLayout, QHBoxLayout,
     QGroupBox, QRadioButton, QCheckBox, QSpinBox,
-    QPushButton, QLabel, QFrame, QSizePolicy,
+    QPushButton, QLabel, QFrame, QButtonGroup,
     QMessageBox,
 )
 
@@ -32,7 +36,6 @@ from src.window_picker import WindowPickerDialog
 class BasicTab(QWidget):
     """Main 'Basic Clicker' tab widget."""
 
-    # Emitted so MainWindow can propagate to hotkey manager etc.
     started = pyqtSignal()
     stopped = pyqtSignal()
 
@@ -64,6 +67,10 @@ class BasicTab(QWidget):
         self._rb_left.setChecked(True)
         type_layout.addWidget(self._rb_left)
         type_layout.addWidget(self._rb_right)
+        # ── FIX Bug 2: explicit exclusive group ──
+        self._grp_type = QButtonGroup(self)
+        self._grp_type.addButton(self._rb_left)
+        self._grp_type.addButton(self._rb_right)
         row1.addWidget(grp_type)
 
         # Click Mode
@@ -74,6 +81,10 @@ class BasicTab(QWidget):
         self._rb_single.setChecked(True)
         mode_layout.addWidget(self._rb_single)
         mode_layout.addWidget(self._rb_double)
+        # ── FIX Bug 2: explicit exclusive group ──
+        self._grp_mode = QButtonGroup(self)
+        self._grp_mode.addButton(self._rb_single)
+        self._grp_mode.addButton(self._rb_double)
         row1.addWidget(grp_mode)
 
         root.addLayout(row1)
@@ -90,10 +101,10 @@ class BasicTab(QWidget):
             s.setAlignment(Qt.AlignmentFlag.AlignCenter)
             return s
 
-        self._spin_h   = _spin(99)
-        self._spin_m   = _spin(59)
-        self._spin_s   = _spin(59)
-        self._spin_ms  = _spin(99999)
+        self._spin_h  = _spin(99)
+        self._spin_m  = _spin(59)
+        self._spin_s  = _spin(59)
+        self._spin_ms = _spin(99999)
         self._spin_ms.setValue(100)
 
         for spin, label in [
@@ -126,6 +137,7 @@ class BasicTab(QWidget):
 
         self._rb_continuous = QRadioButton(tr("Repeat continuously until stopped"))
         self._rb_continuous.setChecked(True)
+        rep_layout.addWidget(self._rb_continuous)
 
         row_count = QHBoxLayout()
         self._rb_count = QRadioButton(tr("Repeat"))
@@ -139,13 +151,17 @@ class BasicTab(QWidget):
         row_count.addWidget(self._spin_repeat)
         row_count.addWidget(lbl_times)
         row_count.addStretch()
+        rep_layout.addLayout(row_count)
 
+        # ── FIX Bug 2: explicit exclusive group for repeat mode ───────
+        self._grp_repeat = QButtonGroup(self)
+        self._grp_repeat.addButton(self._rb_continuous)
+        self._grp_repeat.addButton(self._rb_count)
+        # Enable spinbox only when "count" mode is selected
         self._rb_continuous.toggled.connect(
-            lambda chk: self._spin_repeat.setEnabled(not chk)
+            lambda checked: self._spin_repeat.setEnabled(not checked)
         )
 
-        rep_layout.addWidget(self._rb_continuous)
-        rep_layout.addLayout(row_count)
         root.addWidget(grp_repeat)
 
         # ── Click Location ────────────────────────────────────────────
@@ -155,6 +171,7 @@ class BasicTab(QWidget):
 
         self._rb_current = QRadioButton(tr("Current mouse location"))
         self._rb_current.setChecked(True)
+        loc_layout.addWidget(self._rb_current)
 
         row_fixed = QHBoxLayout()
         self._rb_fixed = QRadioButton(tr("Specific Coordinates"))
@@ -178,6 +195,7 @@ class BasicTab(QWidget):
         row_fixed.addWidget(self._spin_y)
         row_fixed.addWidget(self._btn_pick)
         row_fixed.addStretch()
+        loc_layout.addLayout(row_fixed)
 
         row_window = QHBoxLayout()
         self._rb_window = QRadioButton(tr("Target Window (Background)"))
@@ -191,8 +209,14 @@ class BasicTab(QWidget):
         row_window.addWidget(self._lbl_window)
         row_window.addWidget(self._btn_window)
         row_window.addStretch()
+        loc_layout.addLayout(row_window)
 
-        # Wire radio buttons
+        # ── FIX Bug 2: explicit exclusive group for location mode ─────
+        self._grp_loc = QButtonGroup(self)
+        self._grp_loc.addButton(self._rb_current)
+        self._grp_loc.addButton(self._rb_fixed)
+        self._grp_loc.addButton(self._rb_window)
+
         def _loc_toggled() -> None:
             fixed = self._rb_fixed.isChecked()
             win   = self._rb_window.isChecked()
@@ -206,9 +230,6 @@ class BasicTab(QWidget):
         self._rb_fixed.toggled.connect(_loc_toggled)
         self._rb_window.toggled.connect(_loc_toggled)
 
-        loc_layout.addWidget(self._rb_current)
-        loc_layout.addLayout(row_fixed)
-        loc_layout.addLayout(row_window)
         root.addWidget(grp_loc)
 
         # ── Humanize ──────────────────────────────────────────────────
@@ -254,8 +275,12 @@ class BasicTab(QWidget):
     # ==================================================================
 
     def _pick_coords(self) -> None:
+        """Open the full-screen overlay and write captured X/Y into spinboxes."""
         result = pick_coordinate()
         if result:
+            # ── Bug 3 fix is in coord_picker.py (event loop was deadlocked).
+            # This code was already correct — it just needed pick_coordinate()
+            # to actually return.
             self._spin_x.setValue(result[0])
             self._spin_y.setValue(result[1])
 
@@ -263,8 +288,7 @@ class BasicTab(QWidget):
         dlg = WindowPickerDialog(self)
         if dlg.exec() == WindowPickerDialog.DialogCode.Accepted and dlg.selected:
             self._target_hwnd, self._target_title = dlg.selected
-            # Truncate long titles
-            title = self._target_title[:40] + ("…" if len(self._target_title) > 40 else "")
+            title = self._target_title[:42] + ("…" if len(self._target_title) > 42 else "")
             self._lbl_window.setText(title)
 
     def _build_config(self) -> ClickConfig:
@@ -274,7 +298,7 @@ class BasicTab(QWidget):
         ms = self._spin_ms.value()
         total_ms = ((h * 3600) + (m * 60) + s) * 1000 + ms
         if total_ms == 0:
-            total_ms = 1  # safety floor
+            total_ms = 1
 
         if self._rb_window.isChecked():
             loc_mode = "window"
@@ -283,11 +307,14 @@ class BasicTab(QWidget):
         else:
             loc_mode = "current"
 
+        # ── Bug 2 fix: with QButtonGroup, only one radio is checked at a time.
+        repeat_mode = "continuous" if self._rb_continuous.isChecked() else "count"
+
         return ClickConfig(
             click_type    = "left" if self._rb_left.isChecked() else "right",
             click_mode    = "single" if self._rb_single.isChecked() else "double",
             interval_ms   = total_ms,
-            repeat_mode   = "continuous" if self._rb_continuous.isChecked() else "count",
+            repeat_mode   = repeat_mode,
             repeat_count  = self._spin_repeat.value(),
             location_mode = loc_mode,
             fixed_x       = self._spin_x.value(),
@@ -297,16 +324,32 @@ class BasicTab(QWidget):
             humanize      = self._chk_humanize.isChecked(),
         )
 
+    def _cleanup_worker(self) -> None:
+        """Disconnect and discard the previous worker to prevent signal leaks."""
+        if self._worker is not None:
+            try:
+                self._worker.click_done.disconnect()
+                self._worker.finished_all.disconnect()
+                self._worker.error.disconnect()
+            except TypeError:
+                pass   # already disconnected
+            self._worker.deleteLater()
+            self._worker = None
+
     # ==================================================================
-    # Public API — called by MainWindow hotkey signals too
+    # Public API — also called by MainWindow hotkey signals
     # ==================================================================
 
     def start_clicking(self) -> None:
         if self._worker and self._worker.isRunning():
             return
 
+        # ── Bug 2 fix: clean up previous worker so its stale signals
+        # cannot interfere with the new one.
+        self._cleanup_worker()
+
         cfg = self._build_config()
-        self._worker = ClickerWorker(cfg, parent=self)
+        self._worker = ClickerWorker(cfg)   # No parent — managed manually
         self._worker.click_done.connect(self._on_click_done)
         self._worker.finished_all.connect(self._on_finished)
         self._worker.error.connect(self._on_error)
@@ -346,7 +389,7 @@ class BasicTab(QWidget):
         QMessageBox.critical(self, tr("Error"), msg)
 
     # ==================================================================
-    # Language refresh (called by MainWindow after lang change)
+    # Language refresh
     # ==================================================================
 
     def retranslate(self) -> None:
@@ -366,8 +409,7 @@ class BasicTab(QWidget):
         )
         self._btn_start.setText(tr("▶  Start  (F5)"))
         self._btn_stop.setText(tr("■  Stop  (F6)"))
-
-        running = self._worker and self._worker.isRunning()
+        running = self._worker is not None and self._worker.isRunning()
         self._lbl_status.setText(
             tr("Status: Running") if running else tr("Status: Idle")
         )

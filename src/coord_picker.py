@@ -1,25 +1,36 @@
 """
-coord_picker.py — Transparent full-screen overlay that captures a single
-mouse click and returns the screen coordinates (x, y).
+coord_picker.py — Transparent full-screen overlay that returns a clicked (x, y).  (FIXED)
 
-Works on Windows and Linux (X11 and Wayland via Qt's global cursor query).
+Root cause of the original bug:
+  overlay.destroyed was connected to loop.quit.  QWidget.close() only *hides*
+  the widget — it does NOT destroy the C++ object.  "destroyed" therefore never
+  fired while the nested QEventLoop was running, so loop.exec() blocked forever
+  and pick_coordinate() never returned → X/Y spinboxes were never updated.
+
+Fix:
+  A custom `_done` signal is emitted inside mousePressEvent / keyPressEvent
+  *before* close() is called.  The event loop is connected to that signal and
+  quits reliably as soon as the user clicks or presses Escape.
 """
 from __future__ import annotations
 
 from typing import Optional, Tuple
 
-from PyQt6.QtCore import Qt, QPoint
-from PyQt6.QtGui import QColor, QPainter, QFont, QCursor
+from PyQt6.QtCore import Qt, QPoint, QEventLoop, pyqtSignal
+from PyQt6.QtGui import QColor, QPainter, QFont, QPen, QBrush, QPolygon
 from PyQt6.QtWidgets import QWidget, QApplication
 
 
 class CoordPickerOverlay(QWidget):
     """
     Full-screen semi-transparent overlay.
-    - Shows crosshair cursor and instruction text.
-    - On left-click → stores (x, y) and closes.
-    - On Escape → closes with result = None.
+    • Left-click → stores (x, y), emits _done, hides.
+    • Escape      → stores None,   emits _done, hides.
     """
+
+    # Custom signal: fired immediately when the user makes a choice.
+    # Connected to the QEventLoop in pick_coordinate() so it quits promptly.
+    _done = pyqtSignal()
 
     def __init__(self) -> None:
         super().__init__(
@@ -30,61 +41,71 @@ class CoordPickerOverlay(QWidget):
         )
         self._result: Optional[Tuple[int, int]] = None
 
-        # Cover all screens
+        # Cover the full virtual desktop (all monitors)
         combined = QApplication.primaryScreen().virtualGeometry()
         for screen in QApplication.screens():
             combined = combined.united(screen.geometry())
         self.setGeometry(combined)
 
-        self.setWindowOpacity(0.35)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setWindowOpacity(0.38)
         self.setCursor(Qt.CursorShape.CrossCursor)
         self.setMouseTracking(True)
-        self._hover: QPoint = QPoint(0, 0)
+        self._hover = QPoint(0, 0)
 
     # ------------------------------------------------------------------
+    # Painting
+    # ------------------------------------------------------------------
+
     def paintEvent(self, event) -> None:  # type: ignore[override]
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        # Dark overlay
-        p.fillRect(self.rect(), QColor(0, 0, 0, 90))
+        # Dark semi-transparent background
+        p.fillRect(self.rect(), QColor(0, 0, 0, 95))
 
-        # Cross-hair lines at current cursor position
-        pen_color = QColor(255, 100, 100, 200)
-        p.setPen(pen_color)
         cx, cy = self._hover.x(), self._hover.y()
+
+        # Cross-hair lines
+        p.setPen(QPen(QColor(255, 80, 80, 210), 1))
         p.drawLine(cx, 0, cx, self.height())
         p.drawLine(0, cy, self.width(), cy)
 
-        # Instruction text
-        font = QFont("Segoe UI", 16, QFont.Weight.Bold)
-        p.setFont(font)
+        # Instruction banner
+        banner_font = QFont("Segoe UI", 15, QFont.Weight.Bold)
+        p.setFont(banner_font)
         p.setPen(QColor(255, 255, 255, 220))
-        text = "Click anywhere to pick coordinates  |  Esc to cancel"
-        rect = self.rect().adjusted(0, 40, 0, 0)
-        p.drawText(rect, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, text)
+        p.drawText(
+            self.rect().adjusted(0, 36, 0, 0),
+            Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
+            "Click anywhere to capture coordinates  •  Esc to cancel",
+        )
 
-        # Coordinates bubble
+        # Coordinate bubble
         coord_text = f"  X: {cx}   Y: {cy}  "
-        font2 = QFont("Consolas", 13, QFont.Weight.Bold)
-        p.setFont(font2)
+        bubble_font = QFont("Consolas", 13, QFont.Weight.Bold)
+        p.setFont(bubble_font)
         fm = p.fontMetrics()
-        bw = fm.horizontalAdvance(coord_text) + 16
-        bh = fm.height() + 10
-        bx = cx + 16
-        by = cy - bh - 8
+        bw = fm.horizontalAdvance(coord_text) + 20
+        bh = fm.height() + 12
+        bx = cx + 18
+        by = cy - bh - 10
         if bx + bw > self.width():
-            bx = cx - bw - 16
+            bx = cx - bw - 18
         if by < 0:
-            by = cy + 16
-        p.setBrush(QColor(30, 30, 50, 210))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.drawRoundedRect(bx, by, bw, bh, 6, 6)
-        p.setPen(QColor(200, 255, 200, 240))
-        p.drawText(bx, by, bw, bh, Qt.AlignmentFlag.AlignCenter, coord_text)
+            by = cy + 18
 
+        p.setBrush(QBrush(QColor(20, 20, 40, 220)))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(bx, by, bw, bh, 7, 7)
+
+        p.setPen(QColor(180, 255, 180, 240))
+        p.drawText(bx, by, bw, bh, Qt.AlignmentFlag.AlignCenter, coord_text)
         p.end()
+
+    # ------------------------------------------------------------------
+    # Events
+    # ------------------------------------------------------------------
 
     def mouseMoveEvent(self, event) -> None:  # type: ignore[override]
         self._hover = event.pos()
@@ -92,34 +113,48 @@ class CoordPickerOverlay(QWidget):
 
     def mousePressEvent(self, event) -> None:  # type: ignore[override]
         if event.button() == Qt.MouseButton.LeftButton:
-            # Map widget-local coords to global screen coords
-            global_pos = event.globalPosition().toPoint()
-            self._result = (global_pos.x(), global_pos.y())
-            self.close()
+            gp = event.globalPosition().toPoint()
+            self._result = (gp.x(), gp.y())
+            # ⚠️  Emit BEFORE close() — the loop listener catches it here
+            self._done.emit()
+            self.hide()
 
     def keyPressEvent(self, event) -> None:  # type: ignore[override]
         if event.key() == Qt.Key.Key_Escape:
             self._result = None
-            self.close()
+            self._done.emit()   # ⚠️  Emit BEFORE close()
+            self.hide()
 
+    # ------------------------------------------------------------------
     @property
     def result(self) -> Optional[Tuple[int, int]]:
         return self._result
 
 
+# ──────────────────────────────────────────────────────────────────────────────
+
 def pick_coordinate() -> Optional[Tuple[int, int]]:
     """
-    Show the overlay and block until the user clicks or presses Escape.
+    Show the overlay and block the caller until the user clicks or Escapes.
     Returns (x, y) on success, None on cancel.
+
+    The fix: we connect the overlay's custom `_done` signal to loop.quit()
+    BEFORE showing the window.  When the user clicks, _done is emitted inside
+    mousePressEvent (before hide()), loop.exec() returns, and we read
+    overlay.result while the Python object is still alive.
     """
+    loop    = QEventLoop()
     overlay = CoordPickerOverlay()
+
+    # Connect done signal → quit loop  (must be done before exec)
+    overlay._done.connect(loop.quit)
+
     overlay.showFullScreen()
     overlay.activateWindow()
     overlay.raise_()
 
-    # Spin the event loop until the overlay closes
-    loop = __import__("PyQt6.QtCore", fromlist=["QEventLoop"]).QEventLoop()
-    overlay.destroyed.connect(loop.quit)
-    loop.exec()
+    loop.exec()          # Blocks until _done is emitted
 
-    return overlay.result
+    result = overlay.result
+    overlay.deleteLater()   # Schedule clean-up (safe)
+    return result
