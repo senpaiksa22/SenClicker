@@ -1,0 +1,241 @@
+name: Build & Publish Multi-Platform Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing or new GitHub Release tag (e.g. v1.1.0)'
+        required: true
+        default: 'v1.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  resolve-version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Resolve tag and semver
+        id: meta
+        run: |
+          TAG="${{ github.event.inputs.release_tag || github.ref_name }}"
+          VER="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+  build-windows:
+    needs: resolve-version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: 'x64'
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pillow
+
+      - name: Generate Dark Mode installer banners
+        run: python installer/make_assets.py
+
+      - name: Build SenClicker (--onedir) with PyInstaller
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --windowed `
+            --name SenClicker --icon icon.ico --add-data "icon.ico;." `
+            --hidden-import win32api --hidden-import win32gui `
+            --hidden-import win32con --hidden-import win32process `
+            --hidden-import PyQt6.QtNetwork --hidden-import keyboard `
+            main.py
+
+      - name: Create Windows x64 Portable ZIP & Inno Setup 6.6+ Installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "release-assets" | Out-Null
+          $tag = "${{ needs.resolve-version.outputs.tag }}"
+          $ver = "${{ needs.resolve-version.outputs.version }}"
+
+          Compress-Archive -Path "dist\SenClicker\*" -DestinationPath "release-assets\SenClicker-$tag-Windows-x64-Portable.zip" -Force
+
+          choco upgrade innosetup -y --no-progress
+          $iscc = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found" }
+
+          & $iscc "/DAppVersion=$ver" installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $built = Get-ChildItem "installer_output\SenClicker-*-Setup.exe" | Select-Object -First 1
+          Copy-Item $built.FullName "release-assets\SenClicker-$tag-Windows-x64-Setup.exe" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: senclicker-windows-x64
+          path: release-assets/*
+
+  build-macos:
+    needs: resolve-version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+            optional: false
+          - runner: macos-15-intel
+            arch: x64
+            optional: true
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.optional }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pillow
+
+      - name: Generate macOS ICNS icon from icon.ico
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          from PIL import Image
+          im = Image.open("icon.ico").convert("RGBA")
+          os.makedirs("icon.iconset", exist_ok=True)
+          for sz in (16, 32, 64, 128, 256, 512):
+              im.resize((sz, sz), Image.Resampling.LANCZOS).save(f"icon.iconset/icon_{sz}x{sz}.png")
+              im.resize((sz*2, sz*2), Image.Resampling.LANCZOS).save(f"icon.iconset/icon_{sz}x{sz}@2x.png")
+          subprocess.run(["iconutil", "-c", "icns", "icon.iconset", "-o", "icon.icns"], check=True)
+          PY
+
+      - name: Build SenClicker.app & DMG
+        run: |
+          python3 -m PyInstaller --noconfirm --clean --onedir --windowed \
+            --name SenClicker \
+            --icon icon.icns \
+            --osx-bundle-identifier com.senpaiksa22.senclicker \
+            --add-data "icon.ico:." \
+            --hidden-import PyQt6.QtNetwork \
+            --hidden-import Quartz \
+            --hidden-import keyboard \
+            main.py
+
+          mkdir -p dmg_stage release-assets
+          cp -R dist/SenClicker.app dmg_stage/
+          ln -s /Applications dmg_stage/Applications
+          TAG="${{ needs.resolve-version.outputs.tag }}"
+          hdiutil create -volname "SenClicker $TAG" -srcfolder dmg_stage -ov -format UDZO \
+            "release-assets/SenClicker-${TAG}-macOS-${{ matrix.arch }}.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: senclicker-macos-${{ matrix.arch }}
+          path: release-assets/*
+
+  build-linux:
+    needs: resolve-version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Qt6 / X11 system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
+            libxcb-xinerama0 libegl1 libgl1
+
+      - name: Install Python dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build SenClicker Linux bundle
+        run: |
+          python3 -m PyInstaller --noconfirm --clean --onedir --windowed \
+            --name SenClicker \
+            --add-data "icon.ico:." \
+            --hidden-import PyQt6.QtNetwork \
+            --hidden-import Xlib \
+            --hidden-import Xlib.ext.xtest \
+            --hidden-import keyboard \
+            main.py
+
+          cat <<'SH' > dist/SenClicker/install-desktop.sh
+          #!/usr/bin/env bash
+          set -e
+          DIR="$(cd "$(dirname "$0")" && pwd)"
+          mkdir -p "$HOME/.local/share/applications"
+          cat <<EOF > "$HOME/.local/share/applications/senclicker.desktop"
+          [Desktop Entry]
+          Name=SenClicker
+          Comment=Modern Desktop Auto Clicker & Macro Sequencer
+          Exec="$DIR/SenClicker"
+          Terminal=false
+          Type=Application
+          Categories=Utility;
+          EOF
+          chmod +x "$HOME/.local/share/applications/senclicker.desktop"
+          echo "SenClicker desktop entry installed!"
+          SH
+          chmod +x dist/SenClicker/install-desktop.sh
+
+          mkdir -p release-assets
+          TAG="${{ needs.resolve-version.outputs.tag }}"
+          tar -czf "release-assets/SenClicker-${TAG}-Linux-x64.tar.gz" -C dist SenClicker
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: senclicker-linux-x64
+          path: release-assets/*
+
+  publish-release:
+    needs: [resolve-version, build-windows, build-macos, build-linux]
+    if: always() && needs.build-windows.result == 'success' && needs.build-macos.result == 'success' && needs.build-linux.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: all-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: all-assets
+        run: |
+          sha256sum SenClicker-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload multi-platform assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.resolve-version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" all-assets/* --repo "${{ github.repository }}" --clobber
+          else
+            gh release create "$TAG" all-assets/* \
+              --repo "${{ github.repository }}" \
+              --title "SenClicker $TAG — Multi-Platform Release" \
+              --generate-notes \
+              --latest
+          fi

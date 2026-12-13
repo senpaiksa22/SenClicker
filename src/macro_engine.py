@@ -28,8 +28,11 @@ from PyQt6.QtCore import QThread, pyqtSignal
 # Re-use the low-level click helpers from clicker_engine
 from src.clicker_engine import (
     IS_WINDOWS,
+    IS_MACOS,
     _win_normal_click,
     _win_bg_click,
+    _macos_normal_click,
+    _macos_bg_click,
     _linux_normal_click,
     _linux_bg_click,
     _get_cursor_pos,
@@ -152,11 +155,15 @@ class MacroWorker(QThread):
                     if step.target_hwnd:
                         if IS_WINDOWS:
                             _win_bg_click(step.target_hwnd, cx, cy, step.button, double)
+                        elif IS_MACOS:
+                            _macos_bg_click(step.target_hwnd, cx, cy, step.button, double)
                         else:
                             _linux_bg_click(step.target_hwnd, cx, cy, step.button, double)
                     else:
                         if IS_WINDOWS:
                             _win_normal_click(cx, cy, step.button, double)
+                        elif IS_MACOS:
+                            _macos_normal_click(cx, cy, step.button, double)
                         else:
                             _linux_normal_click(cx, cy, step.button, double)
                 except Exception as exc:

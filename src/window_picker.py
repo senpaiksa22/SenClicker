@@ -99,7 +99,11 @@ def _enum_windows_xlib() -> list[WindowEntry]:
 
 
 def enumerate_windows() -> list[WindowEntry]:
-    return _enum_windows_win32() if sys.platform == "win32" else _enum_windows_xlib()
+    if sys.platform == "win32":
+        return _enum_windows_win32()
+    if sys.platform == "darwin":
+        return []
+    return _enum_windows_xlib()
 
 
 def get_window_center(hwnd: int) -> Optional[Tuple[int, int]]:
@@ -113,6 +117,8 @@ def get_window_center(hwnd: int) -> Optional[Tuple[int, int]]:
             return (left + right) // 2, (top + bottom) // 2
         except Exception:
             return None
+    if sys.platform == "darwin":
+        return None
     else:
         try:
             from Xlib import display as xdisplay  # type: ignore

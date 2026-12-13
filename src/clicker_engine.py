@@ -55,6 +55,7 @@ class ClickConfig:
 # ======================================================================
 
 IS_WINDOWS = sys.platform == "win32"
+IS_MACOS   = sys.platform == "darwin"
 IS_LINUX   = sys.platform.startswith("linux")
 
 
@@ -131,6 +132,50 @@ def _win_bg_click(hwnd: int, x: int, y: int, button: str, double: bool) -> None:
         time.sleep(0.025)
         win32api.PostMessage(hwnd, wm_dblclk, mk, lp)
         win32api.PostMessage(hwnd, wm_up,     0,  lp)
+
+
+# ── macOS (Quartz / CoreGraphics) ─────────────────────────────────────
+
+def _macos_normal_click(x: int, y: int, button: str, double: bool) -> None:
+    """Simulate native macOS mouse click via Quartz CoreGraphics CGEvent."""
+    try:
+        import Quartz  # type: ignore
+    except ImportError as exc:
+        raise RuntimeError(
+            "pyobjc-framework-Quartz is required on macOS. "
+            "Install it with: pip install pyobjc-framework-Quartz"
+        ) from exc
+
+    pos = (float(x), float(y))
+    if button == "left":
+        ev_down = Quartz.kCGEventLeftMouseDown
+        ev_up   = Quartz.kCGEventLeftMouseUp
+        mb      = Quartz.kCGMouseButtonLeft
+    else:
+        ev_down = Quartz.kCGEventRightMouseDown
+        ev_up   = Quartz.kCGEventRightMouseUp
+        mb      = Quartz.kCGMouseButtonRight
+
+    move = Quartz.CGEventCreateMouseEvent(None, Quartz.kCGEventMouseMoved, pos, mb)
+    Quartz.CGEventPost(Quartz.kCGHIDEventTap, move)
+
+    clicks = 2 if double else 1
+    for click_state in range(1, clicks + 1):
+        if click_state > 1:
+            time.sleep(0.025)
+        down = Quartz.CGEventCreateMouseEvent(None, ev_down, pos, mb)
+        up   = Quartz.CGEventCreateMouseEvent(None, ev_up,   pos, mb)
+        Quartz.CGEventSetIntegerValueField(down, Quartz.kCGMouseEventClickState, click_state)
+        Quartz.CGEventSetIntegerValueField(up,   Quartz.kCGMouseEventClickState, click_state)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, down)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, up)
+
+
+def _macos_bg_click(wid: int, x: int, y: int, button: str, double: bool) -> None:
+    raise RuntimeError(
+        "Background window clicking is restricted by macOS security. "
+        "Please use Current Cursor or Fixed Coordinates mode on macOS."
+    )
 
 
 # ── Linux ──────────────────────────────────────────────────────────────
@@ -221,6 +266,13 @@ def _get_cursor_pos() -> tuple[int, int]:
         pt = POINT()
         ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
         return pt.x, pt.y
+    elif IS_MACOS:
+        try:
+            import Quartz  # type: ignore
+            loc = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
+            return int(loc.x), int(loc.y)
+        except Exception:
+            return 0, 0
     else:
         try:
             from Xlib import display as xdisplay  # type: ignore
@@ -290,11 +342,15 @@ class ClickerWorker(QThread):
                 if cfg.location_mode == "window" and cfg.target_hwnd:
                     if IS_WINDOWS:
                         _win_bg_click(cfg.target_hwnd, cx, cy, cfg.click_type, double)
+                    elif IS_MACOS:
+                        _macos_bg_click(cfg.target_hwnd, cx, cy, cfg.click_type, double)
                     else:
                         _linux_bg_click(cfg.target_hwnd, cx, cy, cfg.click_type, double)
                 else:
                     if IS_WINDOWS:
                         _win_normal_click(cx, cy, cfg.click_type, double)
+                    elif IS_MACOS:
+                        _macos_normal_click(cx, cy, cfg.click_type, double)
                     else:
                         _linux_normal_click(cx, cy, cfg.click_type, double)
             except Exception as exc:
