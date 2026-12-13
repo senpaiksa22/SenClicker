@@ -2,6 +2,10 @@
 
 > A fast, modern, native desktop **Auto Clicker & Macro Sequencer** built with **Python + PyQt6** for **Windows 11 & Linux** — featuring a sleek frameless integrated title bar, background window clicking, scheduled execution, anti-detection humanization, **Single-Instance** tray restoration, bilingual **English / Arabic (RTL)** UI, Dark & Light themes, and a modern **11-language Dark Mode Windows installer**.
 
+<p align="center">
+  <a href="README.ar.md"><b>🇸🇦 اقرأ التوثيق الكامل بالعربية (Arabic README)</b></a>
+</p>
+
 ---
 
 ## Features
