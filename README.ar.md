@@ -40,13 +40,28 @@
 
 ---
 
-## 🚀 التحميل والتثبيت (ويندوز)
+## 🚀 التحميل والتثبيت (ويندوز، ماك، ولينكس)
 
-1. ادخل إلى صفحة **[الإصدارات (Releases)](https://github.com/senpaiksa22/SenClicker/releases/latest)**.
-2. حمّل ملف **`SenClicker-1.1.0-Setup.exe`** — مثبّت عصري بالوضع الداكن يدعم **11 لغة** (منها العربية والإنجليزية) بدون طلب صلاحيات مسؤول (UAC).
-3. شغّل التطبيق واستمتع!
+حمّل النسخة المناسبة لنظام تشغيلك من صفحة **[أحدث إصدار (Releases)](https://github.com/senpaiksa22/SenClicker/releases/latest)**:
 
-> **ملاحظة لويندوز:** إذا أردت إرسال نقرات داخل برنامج أو لعبة تعمل *بصلاحيات المسؤول (Run as Administrator)*، قم بتشغيل **SenClicker** كمسؤول أيضاً (بسبب قيد الحماية UIPI في نظام ويندوز).
+| النظام | المعمارية | الصيغة | الملف |
+| :--- | :---: | :--- | :--- |
+| **🪟 Windows 10 / 11** | `x64` (64-bit) | **مثبّت (Installer)** *(وضع داكن · 11 لغة · بدون UAC)* | `SenClicker-v1.1.0-Windows-x64-Setup.exe` |
+| **🪟 Windows 10 / 11** | `x64` (64-bit) | **نسخة محمولة (Portable)** *(بدون تثبيت — فك وشغّل)* | `SenClicker-v1.1.0-Windows-x64-Portable.zip` |
+| **🍎 macOS** | `arm64` *(معالجات Apple Silicon M1–M4)* | **حزمة `.dmg`** | `SenClicker-v1.1.0-macOS-arm64.dmg` |
+| **🍎 macOS** | `x64` *(معالجات Intel)* | **حزمة `.dmg`** | `SenClicker-v1.1.0-macOS-x64.dmg` |
+| **🐧 Linux** | `x64` (64-bit) | **أرشيف `.tar.gz`** *(يشمل `install-desktop.sh`)* | `SenClicker-v1.1.0-Linux-x64.tar.gz` |
+| **🔐 التحقق الأمني** | الكل | **بصمات SHA-256** | `SHA256SUMS.txt` |
+
+> **ملاحظة لويندوز:** إذا أردت إرسال نقرات داخل برنامج أو لعبة تعمل *بصلاحيات المسؤول (Run as Administrator)*، شغّل **SenClicker** كمسؤول أيضاً (بسبب قيد الحماية UIPI). *(مكتبة PyQt6 تدعم 64-bit فقط رسمياً على ويندوز).*
+>
+> **ملاحظة لمستخدمي macOS (أول تشغيل):** لأن التطبيق مفتوح المصدر وغير موقّع بشهادة Apple المدفوعة، اسحب `SenClicker.app` إلى مجلد `Applications` ونفّذ الأمر التالي مرة واحدة فقط:
+> ```bash
+> xattr -cr /Applications/SenClicker.app
+> ```
+> ثم امنح التطبيق صلاحية **تسهيلات الاستخدام (Accessibility)** من **System Settings → Privacy & Security → Accessibility**. *(نظام ماك يمنع النقر الصامت في النوافذ الخلفية، لذا استخدم وضع المؤشر الحالي أو الإحداثيات الثابتة على ماك).*
+>
+> **ملاحظة للينكس:** فك ضغط ملف `.tar.gz` وشغّل `./install-desktop.sh` لإضافة البرنامج لقائمة التطبيقات، أو شغّل `./SenClicker` مباشرة.
 
 ---
 

@@ -40,13 +40,28 @@
 
 ---
 
-## Download & Install (Windows)
+## Download & Install (Windows, macOS & Linux)
 
-1. Go to the [**Releases**](https://github.com/senpaiksa22/SenClicker/releases) page.
-2. Download **`SenClicker-1.1.0-Setup.exe`** — Modern Dark Mode Installer Wizard supporting **11 languages** (including Arabic RTL & English), custom install path, Desktop shortcut, and zero admin prompt (no UAC).
-3. Launch and enjoy!
+Download the build matching your operating system from the [**Latest Release**](https://github.com/senpaiksa22/SenClicker/releases/latest):
 
-> **Note:** On Windows, if you want to automate clicks inside an application or game running *as Administrator*, launch SenClicker as Administrator as well (Windows UIPI security restriction).
+| Platform | Architecture | Format | File |
+| :--- | :---: | :--- | :--- |
+| **🪟 Windows 10 / 11** | `x64` (64-bit) | **Installer** *(Dark Mode · 11 Languages · Zero UAC)* | `SenClicker-v1.1.0-Windows-x64-Setup.exe` |
+| **🪟 Windows 10 / 11** | `x64` (64-bit) | **Portable** *(No install · Extract & Run)* | `SenClicker-v1.1.0-Windows-x64-Portable.zip` |
+| **🍎 macOS** | `arm64` *(Apple Silicon M1–M4)* | **Disk Image (`.dmg`)** | `SenClicker-v1.1.0-macOS-arm64.dmg` |
+| **🍎 macOS** | `x64` *(Intel Mac)* | **Disk Image (`.dmg`)** | `SenClicker-v1.1.0-macOS-x64.dmg` |
+| **🐧 Linux** | `x64` (64-bit) | **Tarball (`.tar.gz`)** *(includes `install-desktop.sh`)* | `SenClicker-v1.1.0-Linux-x64.tar.gz` |
+| **🔐 Checksums** | All | **SHA-256 Verification** | `SHA256SUMS.txt` |
+
+> **Windows Note:** If you want to automate clicks inside an app or game running *as Administrator*, launch SenClicker as Administrator as well (Windows UIPI security restriction). *(PyQt6 officially supports 64-bit Windows only.)*
+>
+> **macOS Note (First Launch):** Because this open-source app is unsigned, macOS Gatekeeper may show a warning on first open. Drag `SenClicker.app` to `Applications` and run:
+> ```bash
+> xattr -cr /Applications/SenClicker.app
+> ```
+> Then grant **Accessibility** permission in **System Settings → Privacy & Security → Accessibility** so macOS allows mouse automation. *(Note: macOS restricts silent background window clicking, so use Current Cursor or Fixed Coordinates mode on macOS.)*
+>
+> **Linux Note:** Extract the `.tar.gz` and run `./install-desktop.sh` to add SenClicker to your application menu, or run `./SenClicker` directly.
 
 ---
 
