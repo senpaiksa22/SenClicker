@@ -3,6 +3,11 @@ themes.py — Dark (Catppuccin Mocha-inspired) and Light QSS stylesheets.
 """
 from __future__ import annotations
 
+import sys
+from typing import Optional
+
+_IS_DARK: bool = True
+
 DARK_QSS = """
 /* ======================================================
    SenClicker — Dark Theme (Catppuccin Mocha palette)
@@ -15,8 +20,100 @@ QWidget {
     font-size: 13px;
 }
 
-QMainWindow, QDialog {
+QMainWindow {
+    background-color: transparent;
+}
+
+QDialog {
     background-color: #1e1e2e;
+}
+
+/* ── Frameless window container (Kairos-style integrated chrome) ── */
+QFrame#windowFrame {
+    background-color: #1e1e2e;
+    border: 1px solid #313244;
+    border-radius: 10px;
+}
+QFrame#windowFrame[maximized="true"] {
+    border: none;
+    border-radius: 0px;
+}
+
+QWidget#titleBar {
+    background-color: #181825;
+    border-top-left-radius: 9px;
+    border-top-right-radius: 9px;
+    border-bottom: 1px solid #313244;
+}
+QFrame#windowFrame[maximized="true"] QWidget#titleBar {
+    border-top-left-radius: 0px;
+    border-top-right-radius: 0px;
+}
+QWidget#titleBar QLabel {
+    background-color: transparent;
+}
+QLabel#appTitle {
+    color: #cdd6f4;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+/* Integrated navigation tab pills */
+QPushButton#navTab {
+    background-color: transparent;
+    color: #a6adc8;
+    border: none;
+    border-radius: 7px;
+    padding: 5px 14px;
+    min-height: 24px;
+    font-weight: 600;
+    font-size: 12.5px;
+}
+QPushButton#navTab:hover {
+    background-color: #25253a;
+    color: #cdd6f4;
+}
+QPushButton#navTab:checked {
+    background-color: #cba6f7;
+    color: #1e1e2e;
+    font-weight: 700;
+}
+
+/* Frameless window control buttons (—, □, ×) */
+QPushButton#winCtrlBtn, QPushButton#winCloseBtn {
+    background-color: transparent;
+    color: #a6adc8;
+    border: none;
+    border-radius: 6px;
+    padding: 0px;
+    min-height: 28px;
+    min-width: 34px;
+    max-width: 34px;
+    font-size: 13px;
+    font-weight: 500;
+}
+QPushButton#winCtrlBtn:hover {
+    background-color: #313244;
+    color: #cdd6f4;
+}
+QPushButton#winCloseBtn:hover {
+    background-color: #f38ba8;
+    color: #1e1e2e;
+}
+
+/* Integrated bottom status bar */
+QWidget#bottomBar {
+    background-color: #181825;
+    border-bottom-left-radius: 9px;
+    border-bottom-right-radius: 9px;
+    border-top: 1px solid #313244;
+}
+QFrame#windowFrame[maximized="true"] QWidget#bottomBar {
+    border-bottom-left-radius: 0px;
+    border-bottom-right-radius: 0px;
+}
+QWidget#bottomBar QLabel {
+    background-color: transparent;
 }
 
 /* ── Tab widget ── */
@@ -53,9 +150,14 @@ QPushButton {
     color: #cdd6f4;
     border: 1px solid #45475a;
     border-radius: 7px;
-    padding: 6px 18px;
+    padding: 5px 14px;
     font-weight: 500;
-    min-height: 26px;
+    min-height: 24px;
+}
+QPushButton#toolBtn {
+    padding: 5px 10px;
+    min-height: 24px;
+    font-size: 12.5px;
 }
 QPushButton:hover {
     background-color: #45475a;
@@ -64,10 +166,47 @@ QPushButton:hover {
 QPushButton:pressed {
     background-color: #1e1e2e;
 }
+QPushButton:checked {
+    background-color: #cba6f7;
+    color: #1e1e2e;
+    border-color: #cba6f7;
+    font-weight: 700;
+}
 QPushButton:disabled {
     background-color: #25253a;
     color: #585b70;
     border-color: #313244;
+}
+
+/* Status bar & Always-on-Top pill button */
+QStatusBar {
+    background-color: #181825;
+    border-top: 1px solid #313244;
+    padding: 2px 6px;
+}
+QStatusBar::item {
+    border: none;
+}
+QStatusBar QLabel {
+    background-color: transparent;
+}
+QPushButton#pinButton {
+    background-color: #25253a;
+    border: 1px solid #45475a;
+    border-radius: 5px;
+    padding: 2px 10px;
+    min-height: 20px;
+    font-size: 12px;
+    margin: 2px 4px;
+}
+QPushButton#pinButton:hover {
+    background-color: #313244;
+    border-color: #cba6f7;
+}
+QPushButton#pinButton:checked {
+    background-color: #cba6f7;
+    color: #1e1e2e;
+    border-color: #cba6f7;
 }
 
 /* Start button */
@@ -108,8 +247,8 @@ QPushButton#stopButton:disabled {
 QGroupBox {
     border: 1px solid #313244;
     border-radius: 9px;
-    margin-top: 14px;
-    padding: 10px 8px 8px 8px;
+    margin-top: 10px;
+    padding: 10px 10px 8px 10px;
     font-weight: 600;
     color: #a6adc8;
     font-size: 12px;
@@ -121,9 +260,12 @@ QGroupBox::title {
     padding: 0 5px;
     color: #a6adc8;
 }
+QGroupBox QLabel, QGroupBox QRadioButton, QGroupBox QCheckBox {
+    background-color: transparent;
+}
 
 /* ── Input fields ── */
-QSpinBox, QDoubleSpinBox, QLineEdit {
+QSpinBox, QDoubleSpinBox, QTimeEdit, QLineEdit {
     background-color: #181825;
     color: #cdd6f4;
     border: 1px solid #45475a;
@@ -132,22 +274,29 @@ QSpinBox, QDoubleSpinBox, QLineEdit {
     selection-background-color: #cba6f7;
     selection-color: #1e1e2e;
 }
-QSpinBox:focus, QDoubleSpinBox:focus, QLineEdit:focus {
+QSpinBox:focus, QDoubleSpinBox:focus, QTimeEdit:focus, QLineEdit:focus {
     border-color: #cba6f7;
     background-color: #1a1a28;
 }
+QSpinBox:disabled, QDoubleSpinBox:disabled, QTimeEdit:disabled, QLineEdit:disabled {
+    background-color: #232334;
+    color: #585b70;
+    border-color: #313244;
+}
 QSpinBox::up-button, QSpinBox::down-button,
-QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {
+QDoubleSpinBox::up-button, QDoubleSpinBox::down-button,
+QTimeEdit::up-button, QTimeEdit::down-button {
     background-color: #313244;
     border: none;
     width: 18px;
 }
 QSpinBox::up-button:hover, QSpinBox::down-button:hover,
-QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover {
+QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover,
+QTimeEdit::up-button:hover, QTimeEdit::down-button:hover {
     background-color: #45475a;
 }
-QSpinBox::up-arrow    { image: none; }
-QSpinBox::down-arrow  { image: none; }
+QSpinBox::up-arrow, QTimeEdit::up-arrow      { image: none; }
+QSpinBox::down-arrow, QTimeEdit::down-arrow  { image: none; }
 
 /* ── Radio / Check boxes ── */
 QRadioButton {
@@ -325,8 +474,100 @@ QWidget {
     font-size: 13px;
 }
 
-QMainWindow, QDialog {
+QMainWindow {
+    background-color: transparent;
+}
+
+QDialog {
     background-color: #f4f4f8;
+}
+
+/* ── Frameless window container (Kairos-style integrated chrome) ── */
+QFrame#windowFrame {
+    background-color: #f4f4f8;
+    border: 1px solid #d5d5e0;
+    border-radius: 10px;
+}
+QFrame#windowFrame[maximized="true"] {
+    border: none;
+    border-radius: 0px;
+}
+
+QWidget#titleBar {
+    background-color: #ebebf0;
+    border-top-left-radius: 9px;
+    border-top-right-radius: 9px;
+    border-bottom: 1px solid #d5d5e0;
+}
+QFrame#windowFrame[maximized="true"] QWidget#titleBar {
+    border-top-left-radius: 0px;
+    border-top-right-radius: 0px;
+}
+QWidget#titleBar QLabel {
+    background-color: transparent;
+}
+QLabel#appTitle {
+    color: #1a1a2e;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+/* Integrated navigation tab pills */
+QPushButton#navTab {
+    background-color: transparent;
+    color: #555566;
+    border: none;
+    border-radius: 7px;
+    padding: 5px 14px;
+    min-height: 24px;
+    font-weight: 600;
+    font-size: 12.5px;
+}
+QPushButton#navTab:hover {
+    background-color: #dddde8;
+    color: #1a1a2e;
+}
+QPushButton#navTab:checked {
+    background-color: #7c3aed;
+    color: white;
+    font-weight: 700;
+}
+
+/* Frameless window control buttons (—, □, ×) */
+QPushButton#winCtrlBtn, QPushButton#winCloseBtn {
+    background-color: transparent;
+    color: #555566;
+    border: none;
+    border-radius: 6px;
+    padding: 0px;
+    min-height: 28px;
+    min-width: 34px;
+    max-width: 34px;
+    font-size: 13px;
+    font-weight: 500;
+}
+QPushButton#winCtrlBtn:hover {
+    background-color: #d8d8e6;
+    color: #1a1a2e;
+}
+QPushButton#winCloseBtn:hover {
+    background-color: #dc2626;
+    color: white;
+}
+
+/* Integrated bottom status bar */
+QWidget#bottomBar {
+    background-color: #ebebf0;
+    border-bottom-left-radius: 9px;
+    border-bottom-right-radius: 9px;
+    border-top: 1px solid #d5d5e0;
+}
+QFrame#windowFrame[maximized="true"] QWidget#bottomBar {
+    border-bottom-left-radius: 0px;
+    border-bottom-right-radius: 0px;
+}
+QWidget#bottomBar QLabel {
+    background-color: transparent;
 }
 
 /* ── Tab widget ── */
@@ -363,16 +604,58 @@ QPushButton {
     color: #1a1a2e;
     border: 1px solid #c5c5d5;
     border-radius: 7px;
-    padding: 6px 18px;
+    padding: 5px 14px;
     font-weight: 500;
-    min-height: 26px;
+    min-height: 24px;
+}
+QPushButton#toolBtn {
+    padding: 5px 10px;
+    min-height: 24px;
+    font-size: 12.5px;
 }
 QPushButton:hover {
     background-color: #d8d8e6;
     border-color: #aaaacc;
 }
 QPushButton:pressed { background-color: #cbcbdc; }
+QPushButton:checked {
+    background-color: #7c3aed;
+    color: white;
+    border-color: #7c3aed;
+    font-weight: 700;
+}
 QPushButton:disabled { background-color: #ebebf0; color: #aaaabc; border-color: #d5d5e0; }
+
+/* Status bar & Always-on-Top pill button */
+QStatusBar {
+    background-color: #ebebf0;
+    border-top: 1px solid #d5d5e0;
+    padding: 2px 6px;
+}
+QStatusBar::item {
+    border: none;
+}
+QStatusBar QLabel {
+    background-color: transparent;
+}
+QPushButton#pinButton {
+    background-color: white;
+    border: 1px solid #c5c5d5;
+    border-radius: 5px;
+    padding: 2px 10px;
+    min-height: 20px;
+    font-size: 12px;
+    margin: 2px 4px;
+}
+QPushButton#pinButton:hover {
+    background-color: #e5e5ed;
+    border-color: #7c3aed;
+}
+QPushButton#pinButton:checked {
+    background-color: #7c3aed;
+    color: white;
+    border-color: #7c3aed;
+}
 
 /* Start button */
 QPushButton#startButton {
@@ -406,8 +689,8 @@ QPushButton#stopButton:disabled { background-color: #d0d0d8; color: #888899; }
 QGroupBox {
     border: 1px solid #d5d5e0;
     border-radius: 9px;
-    margin-top: 14px;
-    padding: 10px 8px 8px 8px;
+    margin-top: 10px;
+    padding: 10px 10px 8px 10px;
     font-weight: 600;
     color: #555566;
     font-size: 12px;
@@ -421,9 +704,12 @@ QGroupBox::title {
     background-color: #fafafc;
     color: #555566;
 }
+QGroupBox QLabel, QGroupBox QRadioButton, QGroupBox QCheckBox {
+    background-color: transparent;
+}
 
 /* ── Input fields ── */
-QSpinBox, QDoubleSpinBox, QLineEdit {
+QSpinBox, QDoubleSpinBox, QTimeEdit, QLineEdit {
     background-color: white;
     color: #1a1a2e;
     border: 1px solid #c5c5d5;
@@ -432,17 +718,24 @@ QSpinBox, QDoubleSpinBox, QLineEdit {
     selection-background-color: #7c3aed;
     selection-color: white;
 }
-QSpinBox:focus, QDoubleSpinBox:focus, QLineEdit:focus {
+QSpinBox:focus, QDoubleSpinBox:focus, QTimeEdit:focus, QLineEdit:focus {
     border-color: #7c3aed;
 }
+QSpinBox:disabled, QDoubleSpinBox:disabled, QTimeEdit:disabled, QLineEdit:disabled {
+    background-color: #ebebf0;
+    color: #9999aa;
+    border-color: #d5d5e0;
+}
 QSpinBox::up-button, QSpinBox::down-button,
-QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {
+QDoubleSpinBox::up-button, QDoubleSpinBox::down-button,
+QTimeEdit::up-button, QTimeEdit::down-button {
     background-color: #ebebf0;
     border: none;
     width: 18px;
 }
 QSpinBox::up-button:hover, QSpinBox::down-button:hover,
-QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover {
+QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover,
+QTimeEdit::up-button:hover, QTimeEdit::down-button:hover {
     background-color: #dddde8;
 }
 
@@ -593,6 +886,62 @@ QFrame[frameShape="4"], QFrame[frameShape="5"] { color: #d5d5e0; }
 """
 
 
-def apply_theme(app, dark: bool = True) -> None:
-    """Apply dark or light QSS to the QApplication."""
+def is_dark_theme() -> bool:
+    """Return True if dark mode is currently active."""
+    return _IS_DARK
+
+
+def apply_win11_rounded_corners(widget) -> None:
+    """Enable native Windows 11 rounded corners on a frameless top-level window."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        hwnd = int(widget.winId())
+        DWMWA_WINDOW_CORNER_PREFERENCE = 33
+        DWMWCP_ROUND = 2
+        val = ctypes.c_int(DWMWCP_ROUND)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(
+            hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ctypes.byref(val), ctypes.sizeof(val)
+        )
+    except Exception:
+        pass
+
+
+def apply_win11_titlebar_theme(widget, dark: Optional[bool] = None) -> None:
+    """
+    Paint a dialog's native Windows 11 title bar with SenClicker's exact Dark or
+    Light theme colors so popups never flash a white title bar in Dark Mode.
+    """
+    if sys.platform != "win32":
+        return
+    use_dark = _IS_DARK if dark is None else dark
+    try:
+        import ctypes
+        hwnd = int(widget.winId())
+        dwmapi = ctypes.windll.dwmapi
+
+        # 20 = DWMWA_USE_IMMERSIVE_DARK_MODE
+        dark_val = ctypes.c_int(1 if use_dark else 0)
+        dwmapi.DwmSetWindowAttribute(
+            hwnd, 20, ctypes.byref(dark_val), ctypes.sizeof(dark_val)
+        )
+        # 35 = DWMWA_CAPTION_COLOR (COLORREF = 0x00BBGGRR)
+        caption_color = ctypes.c_int(0x00251818 if use_dark else 0x00F0EBEB)
+        dwmapi.DwmSetWindowAttribute(
+            hwnd, 35, ctypes.byref(caption_color), ctypes.sizeof(caption_color)
+        )
+        # 36 = DWMWA_TEXT_COLOR (COLORREF = 0x00BBGGRR)
+        text_color = ctypes.c_int(0x00F4D6CD if use_dark else 0x002E1A1A)
+        dwmapi.DwmSetWindowAttribute(
+            hwnd, 36, ctypes.byref(text_color), ctypes.sizeof(text_color)
+        )
+    except Exception:
+        pass
+
+
+def apply_theme(app, dark: bool = True, rtl: bool = False) -> None:
+    """Apply dark or light QSS to the QApplication (Qt handles RTL mirroring natively)."""
+    global _IS_DARK
+    _IS_DARK = dark
     app.setStyleSheet(DARK_QSS if dark else LIGHT_QSS)

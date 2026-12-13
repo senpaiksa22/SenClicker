@@ -1,4 +1,28 @@
-dist/ 
-build/ 
-__pycache__/ 
-*.spec 
+# Build & Packaging artifacts
+build/
+dist/
+Releases/
+installer_output/
+*.spec
+installer/*.bmp
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local test macros & logs
+macro.json
+*.log
+
+# IDE / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

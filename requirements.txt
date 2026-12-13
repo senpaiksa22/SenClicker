@@ -4,8 +4,9 @@
 PyQt6>=6.5.0
 keyboard>=0.13.5
 
-# Windows only (install manually on Windows):
-# pywin32>=306
+# Platform-specific automation backends (installed automatically per OS)
+pywin32>=306; sys_platform == "win32"
+python-xlib>=0.33; sys_platform == "linux"
 
-# Linux only (install manually on Linux):
-# python-xlib>=0.33
+# Optional — only needed when packaging with Velopack (build_velopack.bat):
+# velopack>=0.0.1298

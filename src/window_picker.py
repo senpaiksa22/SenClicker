@@ -1,35 +1,33 @@
 """
-window_picker.py — Dialog that lists all visible top-level windows.  (FIXED)
+window_picker.py — Dialog that lists all visible top-level windows.
 
-Root cause of the crash (Bug 4):
-  setSortingEnabled(True) was set on the table *before* population.
-  Every call to setItem() triggers an automatic sort, which changes the
-  internal row indices mid-insertion.  By the time setItem(row, 2, handle_item)
-  is called, the row has moved; the handle item ends up in the wrong cell or
-  is discarded, so item(row, 2) later returns None → AttributeError.
-
-Fix:
-  Disable sorting before populating the table; re-enable it afterwards.
-  Also added null-guard checks in _accept() as defensive belt-and-braces.
+Features & fixes:
+  - Sorting disabled during table population to prevent index scrambling.
+  - Filters out SenClicker's own PID so you can't accidentally target itself.
+  - Live search box to quickly filter windows by title or PID.
+  - Helper get_window_center(hwnd) returns screen center coordinates for the
+    selected window so background clicking works immediately out of the box.
 """
 from __future__ import annotations
 
+import os
 import sys
 from typing import Optional, Tuple
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QPushButton,
-    QTableWidget, QTableWidgetItem, QHeaderView, QLabel,
+    QTableWidget, QTableWidgetItem, QHeaderView, QLabel, QLineEdit,
 )
 
 from src.i18n import tr
+from src.themes import apply_win11_titlebar_theme
 
 WindowEntry = Tuple[int, str, str]   # (handle, title, pid_str)
 
 
 # ======================================================================
-# Platform-specific window enumeration
+# Platform-specific window enumeration & geometry
 # ======================================================================
 
 def _enum_windows_win32() -> list[WindowEntry]:
@@ -37,6 +35,7 @@ def _enum_windows_win32() -> list[WindowEntry]:
         import win32gui      # type: ignore
         import win32process  # type: ignore
 
+        own_pid = os.getpid()
         results: list[WindowEntry] = []
 
         def callback(hwnd: int, _: object) -> bool:
@@ -49,6 +48,8 @@ def _enum_windows_win32() -> list[WindowEntry]:
                 _, pid = win32process.GetWindowThreadProcessId(hwnd)
             except Exception:
                 pid = 0
+            if pid == own_pid:
+                return True
             results.append((hwnd, title, str(pid)))
             return True
 
@@ -62,39 +63,69 @@ def _enum_windows_xlib() -> list[WindowEntry]:
     try:
         from Xlib import display as xdisplay, X  # type: ignore
 
+        own_pid = str(os.getpid())
         disp = xdisplay.Display()
-        root = disp.screen().root
-        NET_CLIENT_LIST = disp.intern_atom("_NET_CLIENT_LIST")
-        prop = root.get_full_property(NET_CLIENT_LIST, X.AnyPropertyType)
-        if prop is None:
-            return []
+        try:
+            root = disp.screen().root
+            NET_CLIENT_LIST = disp.intern_atom("_NET_CLIENT_LIST")
+            prop = root.get_full_property(NET_CLIENT_LIST, X.AnyPropertyType)
+            if prop is None:
+                return []
 
-        NET_WM_NAME = disp.intern_atom("_NET_WM_NAME")
-        NET_WM_PID  = disp.intern_atom("_NET_WM_PID")
-        results: list[WindowEntry] = []
+            NET_WM_NAME = disp.intern_atom("_NET_WM_NAME")
+            NET_WM_PID  = disp.intern_atom("_NET_WM_PID")
+            results: list[WindowEntry] = []
 
-        for wid in prop.value:
-            try:
-                w = disp.create_resource_object("window", wid)
-                name_prop = w.get_full_property(NET_WM_NAME, 0)
-                title = (
-                    name_prop.value.decode("utf-8", errors="replace")
-                    if name_prop
-                    else (w.get_wm_name() or "")
-                )
-                pid_prop = w.get_full_property(NET_WM_PID, X.AnyPropertyType)
-                pid = str(pid_prop.value[0]) if pid_prop else "?"
-                if title:
-                    results.append((wid, title, pid))
-            except Exception:
-                continue
-        return results
+            for wid in prop.value:
+                try:
+                    w = disp.create_resource_object("window", wid)
+                    name_prop = w.get_full_property(NET_WM_NAME, 0)
+                    title = (
+                        name_prop.value.decode("utf-8", errors="replace")
+                        if name_prop
+                        else (w.get_wm_name() or "")
+                    )
+                    pid_prop = w.get_full_property(NET_WM_PID, X.AnyPropertyType)
+                    pid = str(pid_prop.value[0]) if pid_prop else "?"
+                    if title and pid != own_pid:
+                        results.append((wid, title, pid))
+                except Exception:
+                    continue
+            return results
+        finally:
+            disp.close()
     except Exception:
         return []
 
 
 def enumerate_windows() -> list[WindowEntry]:
     return _enum_windows_win32() if sys.platform == "win32" else _enum_windows_xlib()
+
+
+def get_window_center(hwnd: int) -> Optional[Tuple[int, int]]:
+    """Return physical screen (x, y) center of the given window, or None."""
+    if sys.platform == "win32":
+        try:
+            import win32gui  # type: ignore
+            if not win32gui.IsWindow(hwnd):
+                return None
+            left, top, right, bottom = win32gui.GetWindowRect(hwnd)
+            return (left + right) // 2, (top + bottom) // 2
+        except Exception:
+            return None
+    else:
+        try:
+            from Xlib import display as xdisplay  # type: ignore
+            disp = xdisplay.Display()
+            try:
+                w = disp.create_resource_object("window", hwnd)
+                geom = w.get_geometry()
+                coords = w.translate_coords(disp.screen().root, 0, 0)
+                return -coords.x + geom.width // 2, -coords.y + geom.height // 2
+            finally:
+                disp.close()
+        except Exception:
+            return None
 
 
 # ======================================================================
@@ -110,10 +141,15 @@ class WindowPickerDialog(QDialog):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("Select Target Window"))
-        self.setMinimumSize(580, 420)
+        self.setMinimumSize(600, 440)
         self.selected: Optional[Tuple[int, str]] = None
+        self._all_entries: list[WindowEntry] = []
         self._build_ui()
         self._refresh()
+
+    def showEvent(self, event) -> None:  # type: ignore[override]
+        apply_win11_titlebar_theme(self)
+        super().showEvent(event)
 
     # ------------------------------------------------------------------
     def _build_ui(self) -> None:
@@ -125,9 +161,15 @@ class WindowPickerDialog(QDialog):
         info.setObjectName("sectionLabel")
         layout.addWidget(info)
 
+        self._search = QLineEdit()
+        self._search.setPlaceholderText(tr("Filter windows by title or PID..."))
+        self._search.setClearButtonEnabled(True)
+        self._search.textChanged.connect(self._apply_filter)
+        layout.addWidget(self._search)
+
         self._table = QTableWidget(0, 3)
         self._table.setHorizontalHeaderLabels(
-            [tr("Window Title"), tr("PID"), "Handle"]
+            [tr("Window Title"), tr("PID"), tr("Handle")]
         )
         hdr = self._table.horizontalHeader()
         hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -136,7 +178,6 @@ class WindowPickerDialog(QDialog):
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        # ⚠️  Do NOT enable sorting here — it is toggled around insertions
         self._table.setSortingEnabled(False)
         self._table.doubleClicked.connect(self._accept)
         layout.addWidget(self._table)
@@ -156,25 +197,30 @@ class WindowPickerDialog(QDialog):
 
     # ------------------------------------------------------------------
     def _refresh(self) -> None:
-        # ── FIX: disable sorting during population ──────────────────
-        # setSortingEnabled(True) triggers an auto-sort on every setItem()
-        # call, scrambling row indices mid-insertion and leaving some cells
-        # as None.  We disable it, populate fully, then re-enable.
+        self._all_entries = enumerate_windows()
+        self._apply_filter(self._search.text())
+
+    def _apply_filter(self, query: str) -> None:
+        q = query.strip().lower()
+        filtered = [
+            entry for entry in self._all_entries
+            if not q or q in entry[1].lower() or q in entry[2].lower()
+        ]
+
+        # Disable sorting during population to preserve row indices
         self._table.setSortingEnabled(False)
         self._table.setRowCount(0)
 
-        entries = enumerate_windows()
-        for hwnd, title, pid in entries:
+        for hwnd, title, pid in filtered:
             row = self._table.rowCount()
             self._table.insertRow(row)
             self._table.setItem(row, 0, QTableWidgetItem(title))
             self._table.setItem(row, 1, QTableWidgetItem(pid))
 
             item_h = QTableWidgetItem(str(hwnd))
-            item_h.setData(Qt.ItemDataRole.UserRole, hwnd)   # store int handle
+            item_h.setData(Qt.ItemDataRole.UserRole, hwnd)
             self._table.setItem(row, 2, item_h)
 
-        # Re-enable sorting now that all rows are fully populated
         self._table.setSortingEnabled(True)
 
     # ------------------------------------------------------------------
@@ -183,10 +229,8 @@ class WindowPickerDialog(QDialog):
         if row < 0:
             return
 
-        # ── FIX: null-guard every item before access ─────────────────
         title_item  = self._table.item(row, 0)
         handle_item = self._table.item(row, 2)
-
         if title_item is None or handle_item is None:
             return
 

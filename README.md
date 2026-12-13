@@ -1,43 +1,138 @@
-# SenClicker 🖱️
+# SenClicker
 
-A professional, standalone, and cross-platform Auto Clicker application equipped with advanced macro capabilities, background window targeting, and a modern GUI. Designed to provide a "clean slate" experience on every launch while fully supporting user-exported macro sequences.
+> A fast, modern, native desktop **Auto Clicker & Macro Sequencer** built with **Python + PyQt6** for **Windows 11 & Linux** — featuring a sleek frameless integrated title bar, background window clicking, scheduled execution, anti-detection humanization, **Single-Instance** tray restoration, bilingual **English / Arabic (RTL)** UI, Dark & Light themes, and a modern **11-language Dark Mode Windows installer**.
 
-## ✨ Key Features
+---
 
-* **Dual Operation Modes:** 
-  * **Basic Clicker:** Rapid, standard automated clicking with customizable intervals and limits.
-  * **Sequential Macros:** Build, record, and execute complex multi-step click sequences with custom delays and coordinates.
-* **Background Targeting:** Seamlessly send clicks to specific background or unfocused windows without hijacking your main cursor.
-* **Humanization Engine:** Introduce configurable jitter and randomized delays to simulate natural human inputs.
-* **Smart Coordinate Picker:** An intuitive screen-overlay tool to capture exact X and Y coordinates instantly.
-* **Global Hotkeys:** Control the application globally using dedicated hotkeys (Default: `F5` to Start, `F6` to Stop).
-* **Modern UI/UX:** Built with PyQt6, featuring Dark/Light themes and full RTL (Right-to-Left) layout support.
+## Features
 
-## 🛠️ Tech Stack
+- **Core Clicking Engine**
+  - Left / Right click and Single / Double click modes.
+  - Flexible interval builder (`Hours : Minutes : Seconds : Milliseconds`).
+  - Repeat continuously or an exact number of times.
+  - Customizable global Start / Stop hotkeys (default `F5` / `F6`), with `Stop` acting as a universal emergency kill-switch across all tabs.
+- **Click Locations & Background Window Mode**
+  - Click at live cursor position or specific physical coordinates across **multi-monitor & High-DPI (125%–200%)** displays.
+  - Multi-monitor crosshair coordinate picker + live `X / Y` readout in the status bar.
+  - **Target Window (Background Clicking):** send clicks directly to a specific running window (`ScreenToClient` + `PostMessage` on Windows, `XSendEvent` on Linux X11) while you continue using your PC normally.
+- **Macro / Sequential Clicker**
+  - Build multi-step click sequences with per-step `X`, `Y`, `Button (Left/Right)`, `Mode (Single/Double)`, `Delay (ms)`, and `Description`.
+  - Loop continuously or `N` times.
+  - Export and Import portable `.json` macro files across Windows and Linux.
+- **Scheduled Start (System Clock Trigger)**
+  - Arm Basic Clicker or Macros to launch automatically at an exact `HH:mm:ss` system clock time with a live countdown timer.
+- **Humanize Clicks**
+  - Optional ±10–20% interval jitter and ±3 px position noise.
+- **Clean Native UX**
+  - Native **PyQt6** desktop GUI with a frameless integrated title bar, Windows 11 rounded corners, and DWM-themed dialogs (no Electron, no browser wrapper).
+  - **Dark Mode** (Catppuccin Mocha) & **Light Mode** with custom **Lavender Gloss** icon.
+  - Full **English (LTR)** & **Arabic (RTL)** interface switching.
+  - **Single-Instance Guard:** prevents duplicate instances/tray icons via Windows Named Mutex and instantly restores & focuses the running window even when hidden in the System Tray.
+  - **Always on Top** pin toggle and clean **System Tray** minimization.
+  - **Zero auto-saved config files** — every launch starts completely clean.
+- **Professional Installer & Update Checks**
+  - Modern **Inno Setup 6 Dark Mode Installer** (`SenClicker-1.1.0-Setup.exe`) supporting **11 languages** (including Arabic RTL), UAC-free per-user installation, and optional Desktop shortcut.
+  - Built-in **Check for Updates** from GitHub Releases (plus optional **Velopack** packaging script).
 
-* **Language:** Python 3
-* **GUI Framework:** PyQt6
-* **System Integration:** `keyboard`, `pywin32` (Windows), `python-xlib` (Linux)
+---
 
-## 🚀 Getting Started
+## Download & Install (Windows)
 
-### Option 1: Standalone Executable (Windows)
-1. Navigate to the **Releases** tab on this repository.
-2. Download the `SenClicker.exe` file.
-3. Run it directly—no installation or Python environment required.
+1. Go to the [**Releases**](https://github.com/senpaiksa22/SenClicker/releases) page.
+2. Download **`SenClicker-1.1.0-Setup.exe`** — Modern Dark Mode Installer Wizard supporting **11 languages** (including Arabic RTL & English), custom install path, Desktop shortcut, and zero admin prompt (no UAC).
+3. Launch and enjoy!
 
-### Option 2: Run from Source
-If you prefer to run the application from the source code:
+> **Note:** On Windows, if you want to automate clicks inside an application or game running *as Administrator*, launch SenClicker as Administrator as well (Windows UIPI security restriction).
+
+---
+
+## Run from Source
+
+### Requirements
+- Python 3.10+
 
 ```bash
-# Clone the repository
-git clone [https://github.com/senpaiksa22/SenClicker.git](https://github.com/senpaiksa22/SenClicker.git)
-
-# Navigate into the directory
+git clone https://github.com/senpaiksa22/SenClicker.git
 cd SenClicker
-
-# Install dependencies (ensure you have pywin32 on Windows)
 pip install -r requirements.txt
-
-# Run the application
 python main.py
+```
+
+> **Linux (Wayland) Note:** Global hotkeys via the `keyboard` library require elevated privileges on Wayland (`sudo`) or an X11 session. The rest of the UI works without elevation.
+
+---
+
+## Building & Publishing Releases
+
+### Option 1: Windows Dark Mode Installer Wizard (Inno Setup 6 — 11 Languages)
+
+Requires [Inno Setup 6.6+](https://jrsoftware.org/isinfo.php):
+
+```bat
+build_installer.bat
+```
+
+Generates the branded dark 11-language wizard at `installer_output\SenClicker-<version>-Setup.exe` (~27 MB).
+
+### Option 2: Velopack Installer + GitHub Auto-Updates
+
+Requires the [.NET Runtime](https://dotnet.microsoft.com/) and Velopack CLI (`vpk`):
+
+```bat
+build_velopack.bat
+```
+
+This builds a fast `--onedir` PyInstaller bundle and packs it into `Releases/`:
+- `SenClicker-win-Setup.exe`
+- `SenClicker-win-Portable.zip`
+- `SenClicker-<version>-full.nupkg`
+- `releases.win.json`
+
+Upload all files in `Releases/` as assets to your GitHub Release (e.g. tag `v1.1.0`) — Velopack-installed clients will automatically detect and install updates!
+
+### Option 3: Standalone Portable Executable
+
+- **Windows:** run `build_windows.bat` → outputs `dist\SenClicker.exe`
+- **Linux:** run `chmod +x build_linux.sh && ./build_linux.sh` → outputs `dist/senclicker`
+
+---
+
+## Project Structure
+
+```text
+SenClicker/
+├── main.py                      # Entry point, Velopack bootstrap & Single-Instance lock
+├── icon.ico / icon.svg          # Lavender Gloss app & installer icon (multi-size + SVG)
+├── requirements.txt             # Cross-platform Python dependencies
+├── installer.iss                # Inno Setup 6 Dark Mode 11-language installer script
+├── installer/
+│   └── make_assets.py           # Generates branded Catppuccin Mocha wizard banners
+├── build_installer.bat          # Full Windows Dark Mode Setup.exe build pipeline
+├── build_velopack.bat           # Optional Velopack auto-update release script
+├── build_windows.bat            # Windows standalone portable build script
+├── build_linux.sh               # Linux standalone binary build script
+└── src/
+    ├── __init__.py              # App metadata (APP_VERSION, repo URL)
+    ├── app.py                   # QApplication subclass, Lavender Gloss icon & tray cleanup
+    ├── main_window.py           # Frameless MainWindow, integrated title bar, Always on Top, live X/Y
+    ├── single_instance.py       # Windows Named Mutex + Named Pipe IPC + foreground restore
+    ├── clicker_engine.py        # Win32 / X11 clicking (multi-monitor/DPI) & ClickerWorker
+    ├── macro_engine.py          # MacroStep model, JSON I/O & MacroWorker
+    ├── hotkey_manager.py        # Thread-safe global hotkey listener
+    ├── coord_picker.py          # Multi-monitor High-DPI crosshair overlay
+    ├── window_picker.py         # Searchable target window picker dialog
+    ├── updater.py               # Velopack + GitHub Releases update checker
+    ├── themes.py                # Dark & Light QSS stylesheets + Win11 DWM helpers
+    ├── i18n.py                  # English (LTR) & Arabic (RTL) translations
+    └── ui/
+        ├── tab_basic.py         # Basic Clicker + Scheduled Start tab
+        ├── tab_macro.py         # Macro / Sequential Clicker tab
+        ├── tab_settings.py      # Settings, Hotkeys, Theme, Language & Updates tab
+        └── dialogs.py           # Hotkey Capture & About dialogs
+```
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).

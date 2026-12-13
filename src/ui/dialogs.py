@@ -10,7 +10,9 @@ from PyQt6.QtWidgets import (
     QLabel, QPushButton, QFrame,
 )
 
+from src import APP_NAME, APP_VERSION, GITHUB_REPO
 from src.i18n import tr
+from src.themes import apply_win11_titlebar_theme
 
 
 # ======================================================================
@@ -30,6 +32,10 @@ class HotkeyCaptureDialog(QDialog):
         self.setFixedSize(320, 140)
         self.captured_key: str = ""
         self._build_ui()
+
+    def showEvent(self, event) -> None:  # type: ignore[override]
+        apply_win11_titlebar_theme(self)
+        super().showEvent(event)
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
@@ -111,15 +117,19 @@ class AboutDialog(QDialog):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("About SenClicker"))
-        self.setFixedSize(340, 240)
+        self.setFixedSize(360, 265)
         self._build_ui()
+
+    def showEvent(self, event) -> None:  # type: ignore[override]
+        apply_win11_titlebar_theme(self)
+        super().showEvent(event)
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setSpacing(10)
         layout.setContentsMargins(24, 24, 24, 24)
 
-        title = QLabel("SenClicker")
+        title = QLabel(APP_NAME)
         font = QFont()
         font.setPointSize(20)
         font.setBold(True)
@@ -137,14 +147,19 @@ class AboutDialog(QDialog):
         layout.addWidget(sep)
 
         for text in [
-            tr("Version 1.0.0"),
+            tr("Version {v}", v=APP_VERSION),
             tr("Built with PyQt6"),
-            "Cross-platform: Windows 11 & Linux",
+            tr("Cross-platform: Windows 11 & Linux"),
             tr("MIT License"),
         ]:
             lbl = QLabel(text)
             lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
             layout.addWidget(lbl)
+
+        link = QLabel(f'<a href="{GITHUB_REPO}" style="color:#89b4fa;">{GITHUB_REPO}</a>')
+        link.setOpenExternalLinks(True)
+        link.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(link)
 
         layout.addStretch()
 

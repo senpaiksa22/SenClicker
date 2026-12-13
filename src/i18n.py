@@ -16,6 +16,8 @@ _AR: dict[str, str] = {
     # App-level
     "SenClicker": "سن كليكر",
     "Advanced Auto Clicker": "نقّار تلقائي متقدم",
+    "Ready": "جاهز",
+    "Always on Top": "تثبيت فوق النوافذ",
     # Tabs
     "Basic Clicker": "النقر الأساسي",
     "Macro / Sequential": "الماكرو / التسلسلي",
@@ -48,12 +50,14 @@ _AR: dict[str, str] = {
     "Target Window (Background)": "نافذة هدف (خلفية)",
     "Select Window": "اختر نافذة",
     "No window selected": "لم تُختر نافذة",
+    "Please select a target window first.": "يرجى اختيار نافذة هدف أولاً.",
     # Humanize
     "Humanize Clicks": "محاكاة الإنسان",
-    "Add ±10-20% interval jitter and ±3px position noise": "إضافة تشويش ±20-10% في الفترة و±3 بكسل في الموضع",
+    "Add ±10-20% interval jitter and ±3px position noise": "إضافة تشويش ±10-20% في الفترة و±3 بكسل في الموضع",
+    "Add ±10-20% interval jitter\nand ±3px position noise": "تشويش ±10-20% في الفترة\nو±3 بكسل في الموضع",
     # Buttons / status
-    "▶  Start  (F5)": "▶  ابدأ  (F5)",
-    "■  Stop  (F6)": "■  أوقف  (F6)",
+    "▶  Start  ({key})": "▶  ابدأ  ({key})",
+    "■  Stop  ({key})": "■  أوقف  ({key})",
     "Status: Idle": "الحالة: خامل",
     "Status: Running": "الحالة: يعمل",
     "Status: Stopped": "الحالة: متوقف",
@@ -65,6 +69,7 @@ _AR: dict[str, str] = {
     "X": "س",
     "Y": "ص",
     "Button": "الزر",
+    "Mode": "الوضع",
     "Delay (ms)": "التأخير (مل.ث)",
     "Description": "الوصف",
     "Add Step": "أضف خطوة",
@@ -78,28 +83,53 @@ _AR: dict[str, str] = {
     "Import Macro": "استيراد الماكرو",
     "Macro files (*.json)": "ملفات الماكرو (*.json)",
     "Pick coordinate from screen": "انتقاء إحداثيات من الشاشة",
+    "Left": "يسار",
+    "Right": "يمين",
     "left": "يسار",
     "right": "يمين",
+    "Single": "مفرد",
+    "Double": "مزدوج",
+    "single": "مفرد",
+    "double": "مزدوج",
     "Repeat macro": "تكرار الماكرو",
+    "Add at least one step before starting.": "أضف خطوة واحدة على الأقل قبل البدء.",
+    "Loop {loop}  |  Step {cur}/{total}": "الدورة {loop}  |  الخطوة {cur}/{total}",
+    "Loop {loop} complete": "اكتملت الدورة {loop}",
     # Settings tab
     "Hotkeys": "الاختصارات",
     "Start Hotkey": "مفتاح التشغيل",
     "Stop Hotkey": "مفتاح الإيقاف",
     "Change": "تغيير",
+    "Start and Stop hotkeys cannot be the same key.": "لا يمكن أن يكون مفتاح التشغيل والإيقاف نفس المفتاح.",
     "Theme": "المظهر",
     "Dark Mode": "الوضع الداكن",
     "Light Mode": "الوضع الفاتح",
     "Language": "اللغة",
     "English": "English",
     "Arabic": "العربية",
+    "Updates": "التحديثات",
+    "Check for Updates": "التحقق من التحديثات",
+    "Checking for updates...": "جاري التحقق من التحديثات...",
+    "You are up to date (v{v}).": "أنت تستخدم أحدث إصدار (v{v}).",
+    "Update Available": "يتوفر تحديث جديد",
+    "Version {v} is available. Download, install, and restart now?": (
+        "الإصدار {v} متاح الآن. هل تريد تنزيله وتثبيته وإعادة تشغيل التطبيق الآن؟"
+    ),
+    "Version {v} is available on GitHub Releases. Open download page?": (
+        "الإصدار {v} متاح على صفحة إصدارات GitHub. هل تريد فتح صفحة التنزيل؟"
+    ),
+    "Downloading update...": "جاري تنزيل التحديث...",
+    "Update check failed: {err}": "فشل التحقق من التحديثات: {err}",
     "About": "حول",
-    "Version 1.0.0": "الإصدار 1.0.0",
+    "Version {v}": "الإصدار {v}",
     "Press new hotkey...": "اضغط المفتاح الجديد...",
     # Window picker
     "Select Target Window": "اختر النافذة الهدف",
+    "Filter windows by title or PID...": "ابحث باسم النافذة أو رقم PID...",
     "Refresh": "تحديث",
     "Window Title": "عنوان النافذة",
     "PID": "المعرّف",
+    "Handle": "المقبض",
     "Select": "اختر",
     "Cancel": "إلغاء",
     # Misc
@@ -125,16 +155,28 @@ _AR: dict[str, str] = {
     "Click the tray icon to restore it.": "انقر على أيقونة الصينية لاستعادته.",
     "Restore": "استعادة",
     "Quit": "خروج",
-    "Picking coordinate — click anywhere on screen": "انتقاء الإحداثيات — انقر في أي مكان على الشاشة",
+    "Click anywhere to capture coordinates  •  Esc to cancel": (
+        "انقر في أي مكان لالتقاط الإحداثيات  •  اضغط Esc للإلغاء"
+    ),
     "Hotkey Capture": "التقاط الاختصار",
     "Press a key (or Escape to cancel)": "اضغط مفتاحًا (أو Escape للإلغاء)",
     "About SenClicker": "حول سن كليكر",
     "A modern, open-source Auto Clicker": "نقّار تلقائي حديث ومفتوح المصدر",
     "Built with PyQt6": "مبني بـ PyQt6",
+    "Cross-platform: Windows 11 & Linux": "متعدد المنصات: ويندوز 11 ولينكس",
     "MIT License": "رخصة MIT",
     "Window": "نافذة",
     "Continuously": "مستمر",
     "Count:": "العدد:",
+    # Scheduled clicking
+    "Scheduled Start": "الجدولة والتشغيل بوقت محدد",
+    "Enable Scheduled Start": "تفعيل البدء في وقت محدد",
+    "Target Time:": "الوقت المستهدف:",
+    "Target Time": "الوقت المستهدف",
+    "Waiting for scheduled time: {time}": "بانتظار حلول الوقت: {time}",
+    "Scheduled time reached! Starting...": "حان الوقت المحدد! جاري البدء...",
+    "Waiting for {time} (Remaining: {rem})": "بانتظار {time} (المتبقي: {rem})",
+    "Schedule at specific time": "جدولة في وقت محدد من الجهاز",
 }
 
 
@@ -148,11 +190,12 @@ def get_lang() -> str:
     return _LANG
 
 
-def tr(key: str, **kwargs) -> str:
+def tr(key: str, /, **kwargs) -> str:
     """
     Return the translated string for the current language.
     Falls back to the key itself if no translation exists.
     Supports keyword format args: tr("Clicks: {n}", n=42)
+    Positional-only `key` prevents collisions with format placeholders like `{key}`.
     """
     if _LANG == "ar":
         result = _AR.get(key, key)

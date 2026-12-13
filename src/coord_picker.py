@@ -1,35 +1,43 @@
 """
-coord_picker.py — Transparent full-screen overlay that returns a clicked (x, y).  (FIXED)
+coord_picker.py — Transparent multi-monitor overlay that returns a clicked (x, y).
 
-Root cause of the original bug:
-  overlay.destroyed was connected to loop.quit.  QWidget.close() only *hides*
-  the widget — it does NOT destroy the C++ object.  "destroyed" therefore never
-  fired while the nested QEventLoop was running, so loop.exec() blocked forever
-  and pick_coordinate() never returned → X/Y spinboxes were never updated.
-
-Fix:
-  A custom `_done` signal is emitted inside mousePressEvent / keyPressEvent
-  *before* close() is called.  The event loop is connected to that signal and
-  quits reliably as soon as the user clicks or presses Escape.
+Fixes:
+  - Uses custom `_done` signal emitted before hide() so QEventLoop never deadlocks.
+  - Uses overlay.show() with combined virtual desktop geometry instead of
+    showFullScreen() so ALL connected monitors are covered.
+  - Captures physical OS coordinates via GetCursorPos on Windows so coordinates
+    match SetCursorPos / ScreenToClient 1:1 regardless of High-DPI scaling (125%/150%/200%).
+  - Displays live physical/global coordinates in the hover bubble and supports
+    right-click or Esc to cancel.
 """
 from __future__ import annotations
 
+import sys
 from typing import Optional, Tuple
 
 from PyQt6.QtCore import Qt, QPoint, QEventLoop, pyqtSignal
-from PyQt6.QtGui import QColor, QPainter, QFont, QPen, QBrush, QPolygon
+from PyQt6.QtGui import QColor, QPainter, QFont, QPen, QBrush, QCursor
 from PyQt6.QtWidgets import QWidget, QApplication
+
+from src.clicker_engine import _get_cursor_pos
+from src.i18n import tr
+
+
+def _current_pick_coords() -> Tuple[int, int]:
+    """Return physical coordinates on Windows, global coordinates elsewhere."""
+    if sys.platform == "win32":
+        return _get_cursor_pos()
+    gp = QCursor.pos()
+    return gp.x(), gp.y()
 
 
 class CoordPickerOverlay(QWidget):
     """
-    Full-screen semi-transparent overlay.
-    • Left-click → stores (x, y), emits _done, hides.
-    • Escape      → stores None,   emits _done, hides.
+    Full-virtual-screen semi-transparent overlay.
+    • Left-click  → stores physical (x, y), emits _done, hides.
+    • Right-click / Escape → stores None, emits _done, hides.
     """
 
-    # Custom signal: fired immediately when the user makes a choice.
-    # Connected to the QEventLoop in pick_coordinate() so it quits promptly.
     _done = pyqtSignal()
 
     def __init__(self) -> None:
@@ -42,16 +50,18 @@ class CoordPickerOverlay(QWidget):
         self._result: Optional[Tuple[int, int]] = None
 
         # Cover the full virtual desktop (all monitors)
-        combined = QApplication.primaryScreen().virtualGeometry()
+        primary = QApplication.primaryScreen()
+        combined = primary.virtualGeometry() if primary else self.geometry()
         for screen in QApplication.screens():
             combined = combined.united(screen.geometry())
         self.setGeometry(combined)
 
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setWindowOpacity(0.38)
+        self.setWindowOpacity(0.42)
         self.setCursor(Qt.CursorShape.CrossCursor)
         self.setMouseTracking(True)
-        self._hover = QPoint(0, 0)
+        self._hover = self.mapFromGlobal(QCursor.pos())
+        self._global_coords = _current_pick_coords()
 
     # ------------------------------------------------------------------
     # Painting
@@ -65,24 +75,32 @@ class CoordPickerOverlay(QWidget):
         p.fillRect(self.rect(), QColor(0, 0, 0, 95))
 
         cx, cy = self._hover.x(), self._hover.y()
+        gx, gy = self._global_coords
 
         # Cross-hair lines
         p.setPen(QPen(QColor(255, 80, 80, 210), 1))
         p.drawLine(cx, 0, cx, self.height())
         p.drawLine(0, cy, self.width(), cy)
 
-        # Instruction banner
+        # Instruction banner centered on the primary screen
+        banner_rect = self.rect()
+        primary = QApplication.primaryScreen()
+        if primary is not None:
+            pg = primary.geometry()
+            top_left = self.mapFromGlobal(pg.topLeft())
+            banner_rect = pg.translated(top_left - pg.topLeft())
+
         banner_font = QFont("Segoe UI", 15, QFont.Weight.Bold)
         p.setFont(banner_font)
-        p.setPen(QColor(255, 255, 255, 220))
+        p.setPen(QColor(255, 255, 255, 230))
         p.drawText(
-            self.rect().adjusted(0, 36, 0, 0),
+            banner_rect.adjusted(0, 36, 0, 0),
             Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
-            "Click anywhere to capture coordinates  •  Esc to cancel",
+            tr("Click anywhere to capture coordinates  •  Esc to cancel"),
         )
 
-        # Coordinate bubble
-        coord_text = f"  X: {cx}   Y: {cy}  "
+        # Coordinate bubble showing actual physical/global coordinates
+        coord_text = f"  X: {gx}   Y: {gy}  "
         bubble_font = QFont("Consolas", 13, QFont.Weight.Bold)
         p.setFont(bubble_font)
         fm = p.fontMetrics()
@@ -95,11 +113,11 @@ class CoordPickerOverlay(QWidget):
         if by < 0:
             by = cy + 18
 
-        p.setBrush(QBrush(QColor(20, 20, 40, 220)))
+        p.setBrush(QBrush(QColor(20, 20, 40, 230)))
         p.setPen(Qt.PenStyle.NoPen)
         p.drawRoundedRect(bx, by, bw, bh, 7, 7)
 
-        p.setPen(QColor(180, 255, 180, 240))
+        p.setPen(QColor(180, 255, 180, 245))
         p.drawText(bx, by, bw, bh, Qt.AlignmentFlag.AlignCenter, coord_text)
         p.end()
 
@@ -109,20 +127,23 @@ class CoordPickerOverlay(QWidget):
 
     def mouseMoveEvent(self, event) -> None:  # type: ignore[override]
         self._hover = event.pos()
+        self._global_coords = _current_pick_coords()
         self.update()
 
     def mousePressEvent(self, event) -> None:  # type: ignore[override]
         if event.button() == Qt.MouseButton.LeftButton:
-            gp = event.globalPosition().toPoint()
-            self._result = (gp.x(), gp.y())
-            # ⚠️  Emit BEFORE close() — the loop listener catches it here
+            self._result = _current_pick_coords()
+            self._done.emit()
+            self.hide()
+        elif event.button() == Qt.MouseButton.RightButton:
+            self._result = None
             self._done.emit()
             self.hide()
 
     def keyPressEvent(self, event) -> None:  # type: ignore[override]
         if event.key() == Qt.Key.Key_Escape:
             self._result = None
-            self._done.emit()   # ⚠️  Emit BEFORE close()
+            self._done.emit()
             self.hide()
 
     # ------------------------------------------------------------------
@@ -135,26 +156,21 @@ class CoordPickerOverlay(QWidget):
 
 def pick_coordinate() -> Optional[Tuple[int, int]]:
     """
-    Show the overlay and block the caller until the user clicks or Escapes.
-    Returns (x, y) on success, None on cancel.
-
-    The fix: we connect the overlay's custom `_done` signal to loop.quit()
-    BEFORE showing the window.  When the user clicks, _done is emitted inside
-    mousePressEvent (before hide()), loop.exec() returns, and we read
-    overlay.result while the Python object is still alive.
+    Show the multi-monitor overlay and block until the user clicks or cancels.
+    Returns physical (x, y) on success, None on cancel.
     """
     loop    = QEventLoop()
     overlay = CoordPickerOverlay()
 
-    # Connect done signal → quit loop  (must be done before exec)
     overlay._done.connect(loop.quit)
 
-    overlay.showFullScreen()
+    # Use show() instead of showFullScreen() so multi-monitor virtual geometry is preserved
+    overlay.show()
     overlay.activateWindow()
     overlay.raise_()
 
-    loop.exec()          # Blocks until _done is emitted
+    loop.exec()
 
     result = overlay.result
-    overlay.deleteLater()   # Schedule clean-up (safe)
+    overlay.deleteLater()
     return result

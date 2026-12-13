@@ -161,7 +161,6 @@ class MacroWorker(QThread):
                             _linux_normal_click(cx, cy, step.button, double)
                 except Exception as exc:
                     self.error.emit(str(exc))
-                    self.finished_all.emit()
                     return
 
                 self.step_done.emit(idx, loop)

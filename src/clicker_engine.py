@@ -6,8 +6,8 @@ Supports:
   - Single / Double click
   - Configurable interval (H:M:S:ms)
   - Repeat N times or continuously
-  - Current cursor position OR fixed (x, y)
-  - Background window clicking (Windows: PostMessage, Linux: XSendEvent)
+  - Current cursor position OR fixed (x, y) across all monitors & DPI scales
+  - Background window clicking (Windows: ScreenToClient + PostMessage, Linux: XSendEvent)
   - Humanize mode: ±10-20% interval jitter, ±3px position noise
 """
 from __future__ import annotations
@@ -15,8 +15,7 @@ from __future__ import annotations
 import random
 import sys
 import time
-from dataclasses import dataclass, field
-from typing import Optional
+from dataclasses import dataclass
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
@@ -62,23 +61,20 @@ IS_LINUX   = sys.platform.startswith("linux")
 # ── Windows ────────────────────────────────────────────────────────────
 
 def _win_normal_click(x: int, y: int, button: str, double: bool) -> None:
-    """Move cursor and fire mouse events via ctypes (no extra deps)."""
+    """
+    Move cursor using physical virtual-desktop coordinates (works across
+    multi-monitor setups, negative coordinates, and High-DPI scaling) and
+    dispatch click events via user32.
+    """
     import ctypes
 
-    MOUSEEVENTF_MOVE     = 0x0001
-    MOUSEEVENTF_LEFTDOWN = 0x0002
-    MOUSEEVENTF_LEFTUP   = 0x0004
+    MOUSEEVENTF_LEFTDOWN  = 0x0002
+    MOUSEEVENTF_LEFTUP    = 0x0004
     MOUSEEVENTF_RIGHTDOWN = 0x0008
-    MOUSEEVENTF_RIGHTUP  = 0x0010
-    MOUSEEVENTF_ABSOLUTE = 0x8000
+    MOUSEEVENTF_RIGHTUP   = 0x0010
 
     user32 = ctypes.windll.user32
-    sw = user32.GetSystemMetrics(0)
-    sh = user32.GetSystemMetrics(1)
-    ax = int(x * 65535 / sw)
-    ay = int(y * 65535 / sh)
-
-    user32.mouse_event(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE, ax, ay, 0, 0)
+    user32.SetCursorPos(int(x), int(y))
 
     if button == "left":
         down_f, up_f = MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP
@@ -88,38 +84,53 @@ def _win_normal_click(x: int, y: int, button: str, double: bool) -> None:
     user32.mouse_event(down_f, 0, 0, 0, 0)
     user32.mouse_event(up_f,   0, 0, 0, 0)
     if double:
+        time.sleep(0.025)
         user32.mouse_event(down_f, 0, 0, 0, 0)
         user32.mouse_event(up_f,   0, 0, 0, 0)
 
 
 def _win_bg_click(hwnd: int, x: int, y: int, button: str, double: bool) -> None:
-    """Send WM_BUTTON* messages to a window without focusing it."""
+    """
+    Send WM_BUTTON* messages to a background window without focusing it.
+    Converts physical screen coordinates (x, y) into window client coordinates.
+    Raises RuntimeError if pywin32 is unavailable or the window no longer exists.
+    """
     try:
         import win32api   # type: ignore
         import win32con   # type: ignore
         import win32gui   # type: ignore
+    except ImportError as exc:
+        raise RuntimeError(
+            "pywin32 is required for background window clicking. "
+            "Install it with: pip install pywin32"
+        ) from exc
 
-        def _make_lparam(lx: int, ly: int) -> int:
-            return (ly & 0xFFFF) << 16 | (lx & 0xFFFF)
+    if not win32gui.IsWindow(hwnd):
+        raise RuntimeError(
+            "Target window is no longer valid (it may have been closed)."
+        )
 
-        lp = _make_lparam(x, y)
+    # Convert screen (x, y) -> target window client area (cx, cy)
+    cx, cy = win32gui.ScreenToClient(hwnd, (int(x), int(y)))
+    lp = ((cy & 0xFFFF) << 16) | (cx & 0xFFFF)
 
-        if button == "left":
-            wm_down = win32con.WM_LBUTTONDOWN
-            wm_up   = win32con.WM_LBUTTONUP
-            mk      = win32con.MK_LBUTTON
-        else:
-            wm_down = win32con.WM_RBUTTONDOWN
-            wm_up   = win32con.WM_RBUTTONUP
-            mk      = win32con.MK_RBUTTON
+    if button == "left":
+        wm_down   = win32con.WM_LBUTTONDOWN
+        wm_up     = win32con.WM_LBUTTONUP
+        wm_dblclk = win32con.WM_LBUTTONDBLCLK
+        mk        = win32con.MK_LBUTTON
+    else:
+        wm_down   = win32con.WM_RBUTTONDOWN
+        wm_up     = win32con.WM_RBUTTONUP
+        wm_dblclk = win32con.WM_RBUTTONDBLCLK
+        mk        = win32con.MK_RBUTTON
 
-        win32api.PostMessage(hwnd, wm_down, mk, lp)
-        win32api.PostMessage(hwnd, wm_up,   0,  lp)
-        if double:
-            win32api.PostMessage(hwnd, wm_down, mk, lp)
-            win32api.PostMessage(hwnd, wm_up,   0,  lp)
-    except Exception:
-        pass
+    win32api.PostMessage(hwnd, wm_down, mk, lp)
+    win32api.PostMessage(hwnd, wm_up,   0,  lp)
+    if double:
+        time.sleep(0.025)
+        win32api.PostMessage(hwnd, wm_dblclk, mk, lp)
+        win32api.PostMessage(hwnd, wm_up,     0,  lp)
 
 
 # ── Linux ──────────────────────────────────────────────────────────────
@@ -129,19 +140,24 @@ def _linux_normal_click(x: int, y: int, button: str, double: bool) -> None:
     try:
         from Xlib import display as xdisplay, X  # type: ignore
         from Xlib.ext import xtest               # type: ignore
+    except ImportError as exc:
+        raise RuntimeError(
+            "python-xlib is required on Linux. Install it with: pip install python-xlib"
+        ) from exc
 
-        disp = xdisplay.Display()
+    disp = xdisplay.Display()
+    try:
         btn_num = 1 if button == "left" else 3
-
-        xtest.fake_input(disp, X.MotionNotify, False, X.CurrentTime, X.NONE, x, y, None)
+        xtest.fake_input(disp, X.MotionNotify, False, X.CurrentTime, X.NONE, int(x), int(y), None)
         xtest.fake_input(disp, X.ButtonPress,  btn_num)
         xtest.fake_input(disp, X.ButtonRelease, btn_num)
         if double:
+            time.sleep(0.025)
             xtest.fake_input(disp, X.ButtonPress,  btn_num)
             xtest.fake_input(disp, X.ButtonRelease, btn_num)
         disp.sync()
-    except Exception:
-        pass
+    finally:
+        disp.close()
 
 
 def _linux_bg_click(wid: int, x: int, y: int, button: str, double: bool) -> None:
@@ -149,21 +165,30 @@ def _linux_bg_click(wid: int, x: int, y: int, button: str, double: bool) -> None
     try:
         from Xlib import display as xdisplay, X  # type: ignore
         from Xlib.protocol import event as xevent  # type: ignore
+    except ImportError as exc:
+        raise RuntimeError(
+            "python-xlib is required on Linux. Install it with: pip install python-xlib"
+        ) from exc
 
-        disp  = xdisplay.Display()
-        win   = disp.create_resource_object("window", wid)
+    disp = xdisplay.Display()
+    try:
+        win = disp.create_resource_object("window", wid)
+        geom = win.translate_coords(disp.screen().root, int(x), int(y))
+        ex, ey = geom.x, geom.y
         btn_num = 1 if button == "left" else 3
         state   = 0x100 if button == "left" else 0x400
 
-        for _ in range(2 if double else 1):
+        for idx in range(2 if double else 1):
+            if idx == 1:
+                time.sleep(0.025)
             press = xevent.ButtonPress(
                 time=X.CurrentTime,
                 root=disp.screen().root,
                 window=win,
                 same_screen=True,
                 child=X.NONE,
-                root_x=x, root_y=y,
-                event_x=x, event_y=y,
+                root_x=int(x), root_y=int(y),
+                event_x=ex, event_y=ey,
                 state=0,
                 detail=btn_num,
             )
@@ -173,24 +198,26 @@ def _linux_bg_click(wid: int, x: int, y: int, button: str, double: bool) -> None
                 window=win,
                 same_screen=True,
                 child=X.NONE,
-                root_x=x, root_y=y,
-                event_x=x, event_y=y,
+                root_x=int(x), root_y=int(y),
+                event_x=ex, event_y=ey,
                 state=state,
                 detail=btn_num,
             )
-            win.send_event(press,    event_mask=X.ButtonPressMask)
-            win.send_event(release,  event_mask=X.ButtonReleaseMask)
+            win.send_event(press,   event_mask=X.ButtonPressMask)
+            win.send_event(release, event_mask=X.ButtonReleaseMask)
         disp.sync()
-    except Exception:
-        pass
+    finally:
+        disp.close()
 
 
 def _get_cursor_pos() -> tuple[int, int]:
-    """Return current cursor position cross-platform."""
+    """Return current physical cursor position cross-platform."""
     if IS_WINDOWS:
         import ctypes
+
         class POINT(ctypes.Structure):
             _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
         pt = POINT()
         ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
         return pt.x, pt.y
@@ -198,8 +225,11 @@ def _get_cursor_pos() -> tuple[int, int]:
         try:
             from Xlib import display as xdisplay  # type: ignore
             disp = xdisplay.Display()
-            data = disp.screen().root.query_pointer()
-            return data.root_x, data.root_y
+            try:
+                data = disp.screen().root.query_pointer()
+                return data.root_x, data.root_y
+            finally:
+                disp.close()
         except Exception:
             return 0, 0
 
@@ -235,6 +265,11 @@ class ClickerWorker(QThread):
         cfg   = self.config
         count = 0
         limit = cfg.repeat_count if cfg.repeat_mode == "count" else -1
+        had_error = False
+
+        if cfg.location_mode == "window" and not cfg.target_hwnd:
+            self.error.emit("No target window selected.")
+            return
 
         while not self._stop_flag:
             # Determine coordinates
@@ -263,6 +298,7 @@ class ClickerWorker(QThread):
                     else:
                         _linux_normal_click(cx, cy, cfg.click_type, double)
             except Exception as exc:
+                had_error = True
                 self.error.emit(str(exc))
                 break
 
@@ -285,4 +321,5 @@ class ClickerWorker(QThread):
             while not self._stop_flag and time.monotonic() < end_time:
                 time.sleep(0.01)
 
-        self.finished_all.emit()
+        if not had_error:
+            self.finished_all.emit()
